@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="Zun-Cube: simulador de cubo de Rubik 3x3x3 desarrollado con Three.js.">
+  <title>Zun-Cube</title>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="app">
+    <h1>Zun-Cube</h1>
+    <p id="engine-status" role="status">Inicializando Three.js...</p>
+  </main>
+
+  <script type="module">
+    import { REVISION } from "./src/three.js";
+
+    const engineStatus = document.querySelector("#engine-status");
+    engineStatus.textContent = `Three.js r${REVISION} cargado correctamente.`;
+  </script>
+</body>
+</html>
