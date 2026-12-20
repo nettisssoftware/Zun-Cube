@@ -3,27 +3,16 @@
   background: #111820;
   font-family: system-ui, sans-serif;
 }
-
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
+* { box-sizing: border-box; }
+html, body {
   width: 100%;
   height: 100%;
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
 }
-
-body {
-  min-width: 240px;
-  min-height: 100%;
-}
-
-#app,
-#viewport {
+body { min-width: 240px; min-height: 100%; }
+#app, #viewport {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -31,14 +20,12 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
-
 #viewport {
   background: #111820;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
-
 #viewport canvas {
   display: block;
   width: 100%;

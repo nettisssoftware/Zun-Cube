@@ -4,21 +4,16 @@ import { createRenderer, resizeRenderer } from "./renderer.js";
 import { createControls } from "./controls.js";
 
 const viewport = document.querySelector("#viewport");
-
-if (!viewport) {
-  throw new Error("No se encontró el contenedor #viewport.");
-}
+if (!viewport) throw new Error("No se encontró el contenedor #viewport.");
 
 const scene = createScene();
 const camera = createCamera(window.innerWidth, window.innerHeight);
 const renderer = createRenderer(viewport);
 const controls = createControls(camera, renderer.domElement);
 
-function handleResize() {
+window.addEventListener("resize", () => {
   resizeRenderer(renderer, camera);
-}
-
-window.addEventListener("resize", handleResize, { passive: true });
+}, { passive: true });
 
 renderer.setAnimationLoop(() => {
   controls.update();
