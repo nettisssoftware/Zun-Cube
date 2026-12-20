@@ -2,8 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#111827">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111820">
   <meta name="description" content="Zun-Cube: simulador de cubo de Rubik 3x3x3 desarrollado con Three.js.">
   <title>Zun-Cube</title>
 
@@ -15,18 +15,13 @@
       }
     }
   </script>
+
+  <link rel="stylesheet" href="./src/styles.css">
+  <script type="module" src="./src/main.js"></script>
 </head>
 <body>
   <main id="app">
-    <h1>Zun-Cube</h1>
-    <p id="engine-status" role="status">Inicializando Three.js...</p>
+    <div id="viewport" aria-label="Escena tridimensional de Zun-Cube"></div>
   </main>
-
-  <script type="module">
-    import { REVISION } from "./src/three.js";
-
-    const engineStatus = document.querySelector("#engine-status");
-    engineStatus.textContent = `Three.js r${REVISION} cargado correctamente.`;
-  </script>
 </body>
 </html>

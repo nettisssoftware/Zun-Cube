@@ -1,5 +1,6 @@
 /**
- * Punto central de importación de Three.js.
+ * Punto central de importación de Three.js y sus addons.
  * Los módulos del simulador deben importar la API 3D desde este archivo.
  */
 export * from "three";
+export { OrbitControls } from "three/addons/controls/OrbitControls.js";
