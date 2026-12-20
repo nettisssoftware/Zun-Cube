@@ -6,8 +6,8 @@ import {
 } from "./three.js";
 
 const PIECES_PER_AXIS = 3;
-const PIECE_SIZE = 0.95;
-const PIECE_GAP = 0.01;
+const PIECE_SIZE = 1.05;
+const PIECE_GAP = 0.02;
 const PIECE_SPACING = PIECE_SIZE + PIECE_GAP;
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
@@ -24,7 +24,7 @@ export function createCube() {
   const pieceMaterial = new MeshStandardMaterial({
     color: 0x080808,
     roughness: 0.68,
-    metalness: 0.0
+    metalness: 0.08
   });
 
   // El grupo se centra horizontalmente y se eleva para dejar 2 unidades
