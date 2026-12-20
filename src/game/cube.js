@@ -1,9 +1,10 @@
 import {
-  BoxGeometry,
+  ExtrudeGeometry,
   Group,
   Mesh,
   MeshStandardMaterial,
-  RoundedBoxGeometry
+  RoundedBoxGeometry,
+  Shape
 } from "./three.js";
 
 const PIECES_PER_AXIS = 3;
@@ -18,33 +19,98 @@ const EDGE_SAG = 0.18;
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
 
-function createConcaveEdgeGeometry(exposedFaces) {
-  const geometry = new BoxGeometry(
-    PIECE_SIZE, PIECE_SIZE, PIECE_SIZE,
-    EDGE_CURVE_SEGMENTS, EDGE_CURVE_SEGMENTS, EDGE_CURVE_SEGMENTS
-  );
-  const positions = geometry.attributes.position;
+function createConcaveEdgeGeometry(coordinates) {
   const halfSize = PIECE_SIZE / 2;
-  const epsilon = 0.000001;
+  const [firstAxis, secondAxis] = coordinates
+    .map((coordinate, axis) => coordinate !== 1 ? axis : -1)
+    .filter((axis) => axis !== -1);
+  const depthAxis = [0, 1, 2].find(
+    (axis) => axis !== firstAxis && axis !== secondAxis
+  );
 
-  // Depresión visible: SAG máximo en el centro y cero en el perímetro.
+  // La concavidad mira desde cada pieza de arista hacia su centro vecino.
+  const firstInwardSign = coordinates[firstAxis] === 0 ? 1 : -1;
+  const secondInwardSign = coordinates[secondAxis] === 0 ? 1 : -1;
+
+  const shape = new Shape();
+  shape.moveTo(-halfSize, -halfSize);
+
+  // Lado inferior del perfil 2D.
+  if (secondInwardSign === -1) {
+    shape.quadraticCurveTo(
+      0, -halfSize + EDGE_SAG * 2,
+      halfSize, -halfSize
+    );
+  } else {
+    shape.lineTo(halfSize, -halfSize);
+  }
+
+  // Lado derecho.
+  if (firstInwardSign === 1) {
+    shape.quadraticCurveTo(
+      halfSize - EDGE_SAG * 2, 0,
+      halfSize, halfSize
+    );
+  } else {
+    shape.lineTo(halfSize, halfSize);
+  }
+
+  // Lado superior.
+  if (secondInwardSign === 1) {
+    shape.quadraticCurveTo(
+      0, halfSize - EDGE_SAG * 2,
+      -halfSize, halfSize
+    );
+  } else {
+    shape.lineTo(-halfSize, halfSize);
+  }
+
+  // Lado izquierdo.
+  if (firstInwardSign === -1) {
+    shape.quadraticCurveTo(
+      -halfSize + EDGE_SAG * 2, 0,
+      -halfSize, -halfSize
+    );
+  } else {
+    shape.lineTo(-halfSize, -halfSize);
+  }
+
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: PIECE_SIZE,
+    bevelEnabled: false,
+    curveSegments: EDGE_CURVE_SEGMENTS
+  });
+  geometry.translate(0, 0, -halfSize);
+
+  // Reubica el perfil y su profundidad en los ejes reales de esta arista.
+  const positions = geometry.attributes.position;
   for (let i = 0; i < positions.count; i += 1) {
-    const point = [positions.getX(i), positions.getY(i), positions.getZ(i)];
+    const localX = positions.getX(i);
+    const localY = positions.getY(i);
+    const localZ = positions.getZ(i);
+    const point = [0, 0, 0];
 
-    for (const face of exposedFaces) {
-      const axis = face.axis;
-      const sign = face.sign;
-      if (Math.abs(point[axis] - sign * halfSize) > epsilon) continue;
-
-      const otherAxes = [0, 1, 2].filter((candidate) => candidate !== axis);
-      const u = point[otherAxes[0]] / halfSize;
-      const v = point[otherAxes[1]] / halfSize;
-      const profile = (1 - u * u) * (1 - v * v);
-      point[axis] -= sign * EDGE_SAG * profile;
-      break;
-    }
-
+    point[firstAxis] = localX;
+    point[secondAxis] = localY;
+    point[depthAxis] = localZ;
     positions.setXYZ(i, point[0], point[1], point[2]);
+  }
+
+  // Algunas permutaciones de ejes invierten la orientación de los triángulos.
+  const axisOrder = [firstAxis, secondAxis, depthAxis];
+  const inversions = Number(axisOrder[0] > axisOrder[1]) +
+    Number(axisOrder[0] > axisOrder[2]) +
+    Number(axisOrder[1] > axisOrder[2]);
+
+  if (inversions % 2 === 1 && geometry.index) {
+    const index = geometry.index;
+    for (let i = 0; i < index.count; i += 3) {
+      const second = index.getX(i + 1);
+      const third = index.getX(i + 2);
+      index.setX(i + 1, third);
+      index.setX(i + 2, second);
+    }
+    index.needsUpdate = true;
   }
 
   positions.needsUpdate = true;
@@ -53,25 +119,10 @@ function createConcaveEdgeGeometry(exposedFaces) {
   return geometry;
 }
 
-function getExposedCenterFacingFaces(x, y, z) {
-  const coordinates = [x, y, z];
-  const exposedFaces = [];
-
-  for (let axis = 0; axis < coordinates.length; axis += 1) {
-    const coordinate = coordinates[axis];
-    if (coordinate !== 1) {
-      exposedFaces.push({ axis, sign: coordinate === 0 ? -1 : 1 });
-    }
-  }
-
-  return exposedFaces;
-}
-
 export function createCube() {
   const cube = new Group();
   cube.name = "RubiksCubePrototype";
 
-  const edgeGeometry = new BoxGeometry(PIECE_SIZE, PIECE_SIZE, PIECE_SIZE);
   const centerGeometry = new RoundedBoxGeometry(
     PIECE_SIZE, PIECE_SIZE, PIECE_SIZE, ROUNDING_SEGMENTS, CENTER_ROUNDING
   );
@@ -94,9 +145,13 @@ export function createCube() {
   for (let x = 0; x < PIECES_PER_AXIS; x += 1) {
     for (let y = 0; y < PIECES_PER_AXIS; y += 1) {
       for (let z = 0; z < PIECES_PER_AXIS; z += 1) {
-        const nonCenterAxes = Number(x !== 1) + Number(y !== 1) + Number(z !== 1);
-        let geometry = edgeGeometry;
-        let pieceType = "Edge";
+        const coordinates = [x, y, z];
+        const nonCenterAxes = coordinates.filter(
+          (coordinate) => coordinate !== 1
+        ).length;
+
+        let geometry;
+        let pieceType;
 
         if (nonCenterAxes === 1) {
           geometry = centerGeometry;
@@ -104,8 +159,9 @@ export function createCube() {
         } else if (nonCenterAxes === 3) {
           geometry = cornerGeometry;
           pieceType = "Corner";
-        } else if (nonCenterAxes === 2) {
-          geometry = createConcaveEdgeGeometry(getExposedCenterFacingFaces(x, y, z));
+        } else {
+          geometry = createConcaveEdgeGeometry(coordinates);
+          pieceType = "Edge";
         }
 
         const piece = new Mesh(geometry, pieceMaterial);
