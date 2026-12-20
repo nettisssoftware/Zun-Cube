@@ -2,13 +2,17 @@ import {
   BoxGeometry,
   Group,
   Mesh,
-  MeshStandardMaterial
+  MeshStandardMaterial,
+  RoundedBoxGeometry
 } from "./three.js";
 
 const PIECES_PER_AXIS = 3;
 const PIECE_SIZE = 1.05;
 const PIECE_GAP = 0.02;
 const PIECE_SPACING = PIECE_SIZE + PIECE_GAP;
+const CENTER_ROUNDING = 0.15;
+const CORNER_RADIUS = 0.04;
+const ROUNDING_SEGMENTS = 6;
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
 
@@ -16,11 +20,27 @@ export function createCube() {
   const cube = new Group();
   cube.name = "RubiksCubePrototype";
 
-  const pieceGeometry = new BoxGeometry(
+  // Las geometrías se comparten entre piezas del mismo tipo.
+  const edgeGeometry = new BoxGeometry(
     PIECE_SIZE,
     PIECE_SIZE,
     PIECE_SIZE
   );
+  const centerGeometry = new RoundedBoxGeometry(
+    PIECE_SIZE,
+    PIECE_SIZE,
+    PIECE_SIZE,
+    ROUNDING_SEGMENTS,
+    CENTER_ROUNDING
+  );
+  const cornerGeometry = new RoundedBoxGeometry(
+    PIECE_SIZE,
+    PIECE_SIZE,
+    PIECE_SIZE,
+    ROUNDING_SEGMENTS,
+    CORNER_RADIUS
+  );
+
   const pieceMaterial = new MeshStandardMaterial({
     color: 0x080808,
     roughness: 0.68,
@@ -41,8 +61,24 @@ export function createCube() {
   for (let x = 0; x < PIECES_PER_AXIS; x += 1) {
     for (let y = 0; y < PIECES_PER_AXIS; y += 1) {
       for (let z = 0; z < PIECES_PER_AXIS; z += 1) {
-        const piece = new Mesh(pieceGeometry, pieceMaterial);
-        piece.name = `Piece_${x}_${y}_${z}`;
+        const nonCenterAxes =
+          Number(x !== 1) +
+          Number(y !== 1) +
+          Number(z !== 1);
+
+        let geometry = edgeGeometry;
+        let pieceType = "Edge";
+
+        if (nonCenterAxes === 1) {
+          geometry = centerGeometry;
+          pieceType = "Center";
+        } else if (nonCenterAxes === 3) {
+          geometry = cornerGeometry;
+          pieceType = "Corner";
+        }
+
+        const piece = new Mesh(geometry, pieceMaterial);
+        piece.name = `${pieceType}_${x}_${y}_${z}`;
         piece.position.set(
           firstOffset + x * PIECE_SPACING,
           firstOffset + y * PIECE_SPACING,
