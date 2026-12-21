@@ -3,7 +3,9 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
-  RoundedBoxGeometry
+  RoundedBoxGeometry,
+  Shape,
+  ShapeGeometry
 } from "./three.js";
 
 const PIECES_PER_AXIS = 3;
@@ -13,59 +15,39 @@ const PIECE_SPACING = PIECE_SIZE + PIECE_GAP;
 const CENTER_ROUNDING = 0.15;
 const CORNER_RADIUS = 0.04;
 const ROUNDING_SEGMENTS = 6;
+const INNER_EDGE_RADIUS = 0.15;
+const INNER_EDGE_SEGMENTS = 8;
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
 
-function createConcaveEdgeGeometry(axis, faceSign) {
-  const geometry = new BoxGeometry(
-    PIECE_SIZE,
-    PIECE_SIZE,
-    PIECE_SIZE,
-    CONCAVE_SEGMENTS,
-    CONCAVE_SEGMENTS,
-    CONCAVE_SEGMENTS
-  );
-  const positions = geometry.attributes.position;
-  const normals = geometry.attributes.normal;
-  const halfSize = PIECE_SIZE / 2;
+function createRoundedFaceGeometry() {
+  const half = PIECE_SIZE / 2;
+  const radius = INNER_EDGE_RADIUS;
+  const shape = new Shape();
 
-  for (let i = 0; i < positions.count; i += 1) {
-    const normalComponent = axis === "x"
-      ? normals.getX(i)
-      : normals.getZ(i);
-    if (Math.round(normalComponent) !== faceSign) continue;
+  shape.moveTo(-half + radius, -half);
+  shape.lineTo(half - radius, -half);
+  shape.quadraticCurveTo(half, -half, half, -half + radius);
+  shape.lineTo(half, half - radius);
+  shape.quadraticCurveTo(half, half, half - radius, half);
+  shape.lineTo(-half + radius, half);
+  shape.quadraticCurveTo(-half, half, -half, half - radius);
+  shape.lineTo(-half, -half + radius);
+  shape.quadraticCurveTo(-half, -half, -half + radius, -half);
 
-    const u = axis === "x"
-      ? positions.getY(i) / halfSize
-      : positions.getX(i) / halfSize;
-    const v = (axis === "x" ? positions.getZ(i) : positions.getY(i)) / halfSize;
-    const depth = CONCAVE_SAG *
-      (1 - u * u) *
-      (1 - v * v);
-
-    if (axis === "x") {
-      positions.setX(i, positions.getX(i) - faceSign * depth);
-    } else {
-      positions.setZ(i, positions.getZ(i) - faceSign * depth);
-    }
-  }
-
-  positions.needsUpdate = true;
-  geometry.computeVertexNormals();
-  return geometry;
+  return new ShapeGeometry(shape, INNER_EDGE_SEGMENTS);
 }
-
 
 export function createCube() {
   const cube = new Group();
   cube.name = "RubiksCubePrototype";
 
-  // Las geometrías se comparten entre piezas del mismo tipo.
   const edgeGeometry = new BoxGeometry(
     PIECE_SIZE,
     PIECE_SIZE,
     PIECE_SIZE
   );
+  const innerFaceGeometry = createRoundedFaceGeometry();
   const centerGeometry = new RoundedBoxGeometry(
     PIECE_SIZE,
     PIECE_SIZE,
@@ -91,19 +73,22 @@ export function createCube() {
     roughness: 0.68,
     metalness: 0.08
   });
+  const hiddenFaceMaterial = new MeshStandardMaterial({
+    color: 0x00ff00,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false
+  });
   const whiteCenterMaterial = new MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.68,
     metalness: 0.08
   });
 
-  // El grupo se centra horizontalmente y se eleva para dejar 2 unidades
-  // libres entre la plataforma y la cara inferior del cubo.
   const totalSize =
     PIECES_PER_AXIS * PIECE_SIZE +
     (PIECES_PER_AXIS - 1) * PIECE_GAP;
   const cubeCenterY = PLATFORM_SURFACE_Y + PLATFORM_CLEARANCE + totalSize / 2;
-
   cube.position.set(0, cubeCenterY, 0);
 
   const firstOffset = -((PIECES_PER_AXIS - 1) * PIECE_SPACING) / 2;
@@ -133,12 +118,46 @@ export function createCube() {
           y === 2 &&
           ((x !== 1 && z === 1) || (x === 1 && z !== 1));
 
-        const material = isWhiteCenter
-          ? whiteCenterMaterial
-          : isGreenUpperEdge
-            ? edgeMaterial
-            : pieceMaterial;
-        const piece = new Mesh(geometry, material);
+        const piece = new Mesh(
+          geometry,
+          isGreenUpperEdge ? [
+            edgeMaterial,
+            edgeMaterial,
+            edgeMaterial,
+            edgeMaterial,
+            edgeMaterial,
+            edgeMaterial
+          ] : pieceMaterial
+        );
+
+        if (isGreenUpperEdge) {
+          const half = PIECE_SIZE / 2;
+          const face = new Mesh(innerFaceGeometry, edgeMaterial);
+          face.position.z = half + 0.0005;
+
+          if (x === 0) {
+            piece.material[0] = hiddenFaceMaterial;
+            face.rotation.y = Math.PI / 2;
+            face.position.set(half + 0.0005, 0, 0);
+          } else if (x === 2) {
+            piece.material[1] = hiddenFaceMaterial;
+            face.rotation.y = -Math.PI / 2;
+            face.position.set(-half - 0.0005, 0, 0);
+          } else if (z === 0) {
+            face.position.set(0, 0, half + 0.0005);
+          } else if (z === 2) {
+            piece.material[5] = hiddenFaceMaterial;
+            face.rotation.y = Math.PI;
+            face.position.set(0, 0, -half - 0.0005);
+          }
+
+          piece.add(face);
+        }
+
+        if (!isGreenUpperEdge) {
+          piece.material = isWhiteCenter ? whiteCenterMaterial : pieceMaterial;
+        }
+
         piece.name = `${pieceType}_${x}_${y}_${z}`;
         piece.position.set(
           firstOffset + x * PIECE_SPACING,
