@@ -89,9 +89,13 @@ export function createCube() {
 
         const isWhiteCenter = pieceType === "Center" &&
           x === 1 && y === 2 && z === 1;
+        const isGreenUpperEdge = pieceType === "Edge" &&
+          y === 2 &&
+          ((x !== 1 && z === 1) || (x === 1 && z !== 1));
+
         const material = isWhiteCenter
           ? whiteCenterMaterial
-          : pieceType === "Edge"
+          : isGreenUpperEdge
             ? edgeMaterial
             : pieceMaterial;
         const piece = new Mesh(geometry, material);
