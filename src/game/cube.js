@@ -67,7 +67,7 @@ function createRoundedPieceGeometry(radius) {
 }
 
 /**
- * Genera las dos concavidades volumétricas de una arista mediante CSG.
+ * Genera las dos concavidades reales de una arista mediante extrusión de perfil.
  *
  * Cada sustracción utiliza una esfera de radio 0.18 situada en uno de los
  * dos vértices interiores de la pieza. La esfera elimina material real:
