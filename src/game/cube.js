@@ -13,8 +13,6 @@ const PIECE_SPACING = PIECE_SIZE + PIECE_GAP;
 const CENTER_ROUNDING = 0.15;
 const CORNER_RADIUS = 0.04;
 const ROUNDING_SEGMENTS = 6;
-const INNER_FACE_RADIUS = 0.15;
-const INNER_FACE_SEGMENTS = 8;
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
 
@@ -57,17 +55,6 @@ function createConcaveEdgeGeometry(axis, faceSign) {
   return geometry;
 }
 
-
-function createRadialInnerFaceGeometry(axis, faceSign) {
-  const geometry = new RoundedBoxGeometry(
-    PIECE_SIZE,
-    PIECE_SIZE,
-    PIECE_SIZE,
-    INNER_FACE_SEGMENTS,
-    INNER_FACE_RADIUS
-  );
-  return geometry;
-}
 
 export function createCube() {
   const cube = new Group();
@@ -145,13 +132,6 @@ export function createCube() {
         const isGreenUpperEdge = pieceType === "Edge" &&
           y === 2 &&
           ((x !== 1 && z === 1) || (x === 1 && z !== 1));
-
-        if (isGreenUpperEdge) {
-          if (x === 0) geometry = createRadialInnerFaceGeometry("x", 1);
-          else if (x === 2) geometry = createRadialInnerFaceGeometry("x", -1);
-          else if (z === 0) geometry = createRadialInnerFaceGeometry("z", 1);
-          else if (z === 2) geometry = createRadialInnerFaceGeometry("z", -1);
-        }
 
         const material = isWhiteCenter
           ? whiteCenterMaterial
