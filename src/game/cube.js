@@ -46,6 +46,11 @@ export function createCube() {
     roughness: 0.68,
     metalness: 0.08
   });
+  const edgeMaterial = new MeshStandardMaterial({
+    color: 0x00ff00,
+    roughness: 0.68,
+    metalness: 0.08
+  });
 
   // El grupo se centra horizontalmente y se eleva para dejar 2 unidades
   // libres entre la plataforma y la cara inferior del cubo.
@@ -77,7 +82,8 @@ export function createCube() {
           pieceType = "Corner";
         }
 
-        const piece = new Mesh(geometry, pieceMaterial);
+        const material = pieceType === "Edge" ? edgeMaterial : pieceMaterial;
+        const piece = new Mesh(geometry, material);
         piece.name = `${pieceType}_${x}_${y}_${z}`;
         piece.position.set(
           firstOffset + x * PIECE_SPACING,
