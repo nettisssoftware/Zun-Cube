@@ -13,8 +13,49 @@ const PIECE_SPACING = PIECE_SIZE + PIECE_GAP;
 const CENTER_ROUNDING = 0.15;
 const CORNER_RADIUS = 0.04;
 const ROUNDING_SEGMENTS = 6;
+const CONCAVE_SAG = 0.18;
+const CONCAVE_SEGMENTS = 24;
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
+
+function createConcaveEdgeGeometry(axis, faceSign) {
+  const geometry = new BoxGeometry(
+    PIECE_SIZE,
+    PIECE_SIZE,
+    PIECE_SIZE,
+    CONCAVE_SEGMENTS,
+    CONCAVE_SEGMENTS,
+    CONCAVE_SEGMENTS
+  );
+  const positions = geometry.attributes.position;
+  const normals = geometry.attributes.normal;
+  const halfSize = PIECE_SIZE / 2;
+
+  for (let i = 0; i < positions.count; i += 1) {
+    const normalComponent = axis === "x"
+      ? normals.getX(i)
+      : normals.getZ(i);
+    if (Math.round(normalComponent) !== faceSign) continue;
+
+    const u = axis === "x"
+      ? positions.getY(i) / halfSize
+      : positions.getX(i) / halfSize;
+    const v = positions.getZ(i) / halfSize;
+    const depth = CONCAVE_SAG *
+      (1 - u * u) *
+      (1 - v * v);
+
+    if (axis === "x") {
+      positions.setX(i, positions.getX(i) - faceSign * depth);
+    } else {
+      positions.setZ(i, positions.getZ(i) - faceSign * depth);
+    }
+  }
+
+  positions.needsUpdate = true;
+  geometry.computeVertexNormals();
+  return geometry;
+}
 
 export function createCube() {
   const cube = new Group();
@@ -26,6 +67,12 @@ export function createCube() {
     PIECE_SIZE,
     PIECE_SIZE
   );
+  const concaveEdgeGeometries = {
+    xPositive: createConcaveEdgeGeometry("x", 1),
+    xNegative: createConcaveEdgeGeometry("x", -1),
+    zPositive: createConcaveEdgeGeometry("z", 1),
+    zNegative: createConcaveEdgeGeometry("z", -1)
+  };
   const centerGeometry = new RoundedBoxGeometry(
     PIECE_SIZE,
     PIECE_SIZE,
@@ -92,6 +139,13 @@ export function createCube() {
         const isGreenUpperEdge = pieceType === "Edge" &&
           y === 2 &&
           ((x !== 1 && z === 1) || (x === 1 && z !== 1));
+
+        if (isGreenUpperEdge) {
+          if (x === 0) geometry = concaveEdgeGeometries.xPositive;
+          else if (x === 2) geometry = concaveEdgeGeometries.xNegative;
+          else if (z === 0) geometry = concaveEdgeGeometries.zPositive;
+          else if (z === 2) geometry = concaveEdgeGeometries.zNegative;
+        }
 
         const material = isWhiteCenter
           ? whiteCenterMaterial
