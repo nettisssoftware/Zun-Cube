@@ -40,7 +40,7 @@ function createConcaveEdgeGeometry(axis, faceSign) {
     const u = axis === "x"
       ? positions.getY(i) / halfSize
       : positions.getX(i) / halfSize;
-    const v = positions.getZ(i) / halfSize;
+    const v = (axis === "x" ? positions.getZ(i) : positions.getY(i)) / halfSize;
     const depth = CONCAVE_SAG *
       (1 - u * u) *
       (1 - v * v);
