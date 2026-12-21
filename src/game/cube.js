@@ -144,6 +144,7 @@ export function createCube() {
             face.rotation.y = -Math.PI / 2;
             face.position.set(-half - 0.0005, 0, 0);
           } else if (z === 0) {
+            piece.material[4] = hiddenFaceMaterial;
             face.position.set(0, 0, half + 0.0005);
           } else if (z === 2) {
             piece.material[5] = hiddenFaceMaterial;
