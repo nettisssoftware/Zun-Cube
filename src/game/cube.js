@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   ExtrudeGeometry,
   Group,
   Mesh,
@@ -14,75 +15,47 @@ const PIECE_SPACING = PIECE_SIZE + PIECE_GAP;
 const CENTER_ROUNDING = 0.15;
 const CORNER_RADIUS = 0.04;
 const ROUNDING_SEGMENTS = 6;
-const EDGE_CURVE_SEGMENTS = 24;
-const EDGE_SAG = 0.18;
+const DIAGONAL_CUT_GAP = 0.01;
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
 
-function createConcaveEdgeGeometry(coordinates) {
+/**
+ * Construye un cubito de arista con cortes longitudinales a 45 grados.
+ * El perfil diagonal se prolonga durante toda la profundidad del cubito.
+ */
+function createDiagonalEdgeGeometry(coordinates) {
   const halfSize = PIECE_SIZE / 2;
-  const [firstAxis, secondAxis] = coordinates
+  const cut = DIAGONAL_CUT_GAP / 2;
+
+  const axes = coordinates
     .map((coordinate, axis) => coordinate !== 1 ? axis : -1)
     .filter((axis) => axis !== -1);
+
+  const [firstAxis, secondAxis] = axes;
   const depthAxis = [0, 1, 2].find(
     (axis) => axis !== firstAxis && axis !== secondAxis
   );
 
-  // La concavidad mira desde cada pieza de arista hacia su centro vecino.
-  const firstInwardSign = coordinates[firstAxis] === 0 ? 1 : -1;
-  const secondInwardSign = coordinates[secondAxis] === 0 ? 1 : -1;
-
+  // Perfil cuadrado con sus cuatro esquinas cortadas a 45 grados.
   const shape = new Shape();
-  shape.moveTo(-halfSize, -halfSize);
-
-  // Lado inferior del perfil 2D.
-  if (secondInwardSign === -1) {
-    shape.quadraticCurveTo(
-      0, -halfSize + EDGE_SAG * 2,
-      halfSize, -halfSize
-    );
-  } else {
-    shape.lineTo(halfSize, -halfSize);
-  }
-
-  // Lado derecho.
-  if (firstInwardSign === 1) {
-    shape.quadraticCurveTo(
-      halfSize - EDGE_SAG * 2, 0,
-      halfSize, halfSize
-    );
-  } else {
-    shape.lineTo(halfSize, halfSize);
-  }
-
-  // Lado superior.
-  if (secondInwardSign === 1) {
-    shape.quadraticCurveTo(
-      0, halfSize - EDGE_SAG * 2,
-      -halfSize, halfSize
-    );
-  } else {
-    shape.lineTo(-halfSize, halfSize);
-  }
-
-  // Lado izquierdo.
-  if (firstInwardSign === -1) {
-    shape.quadraticCurveTo(
-      -halfSize + EDGE_SAG * 2, 0,
-      -halfSize, -halfSize
-    );
-  } else {
-    shape.lineTo(-halfSize, -halfSize);
-  }
+  shape.moveTo(-halfSize + cut, -halfSize);
+  shape.lineTo(halfSize - cut, -halfSize);
+  shape.lineTo(halfSize, -halfSize + cut);
+  shape.lineTo(halfSize, halfSize - cut);
+  shape.lineTo(halfSize - cut, halfSize);
+  shape.lineTo(-halfSize + cut, halfSize);
+  shape.lineTo(-halfSize, halfSize - cut);
+  shape.lineTo(-halfSize, -halfSize + cut);
+  shape.closePath();
 
   const geometry = new ExtrudeGeometry(shape, {
     depth: PIECE_SIZE,
     bevelEnabled: false,
-    curveSegments: EDGE_CURVE_SEGMENTS
+    curveSegments: 1
   });
   geometry.translate(0, 0, -halfSize);
 
-  // Reubica el perfil y su profundidad en los ejes reales de esta arista.
+  // Lleva el perfil a los dos ejes que definen la posición del cubito.
   const positions = geometry.attributes.position;
   for (let i = 0; i < positions.count; i += 1) {
     const localX = positions.getX(i);
@@ -96,9 +69,11 @@ function createConcaveEdgeGeometry(coordinates) {
     positions.setXYZ(i, point[0], point[1], point[2]);
   }
 
-  // Algunas permutaciones de ejes invierten la orientación de los triángulos.
+  // Corrige la orientación de las caras cuando el cambio de ejes invierte
+  // la orientación del sistema local.
   const axisOrder = [firstAxis, secondAxis, depthAxis];
-  const inversions = Number(axisOrder[0] > axisOrder[1]) +
+  const inversions =
+    Number(axisOrder[0] > axisOrder[1]) +
     Number(axisOrder[0] > axisOrder[2]) +
     Number(axisOrder[1] > axisOrder[2]);
 
@@ -129,6 +104,9 @@ export function createCube() {
   const cornerGeometry = new RoundedBoxGeometry(
     PIECE_SIZE, PIECE_SIZE, PIECE_SIZE, ROUNDING_SEGMENTS, CORNER_RADIUS
   );
+  const innerCoreGeometry = new BoxGeometry(
+    PIECE_SIZE, PIECE_SIZE, PIECE_SIZE
+  );
 
   const pieceMaterial = new MeshStandardMaterial({
     color: 0x080808,
@@ -136,11 +114,15 @@ export function createCube() {
     metalness: 0.08
   });
 
-  const totalSize = PIECES_PER_AXIS * PIECE_SIZE + (PIECES_PER_AXIS - 1) * PIECE_GAP;
-  const cubeCenterY = PLATFORM_SURFACE_Y + PLATFORM_CLEARANCE + totalSize / 2;
+  const totalSize =
+    PIECES_PER_AXIS * PIECE_SIZE +
+    (PIECES_PER_AXIS - 1) * PIECE_GAP;
+  const cubeCenterY =
+    PLATFORM_SURFACE_Y + PLATFORM_CLEARANCE + totalSize / 2;
   cube.position.set(0, cubeCenterY, 0);
 
-  const firstOffset = -((PIECES_PER_AXIS - 1) * PIECE_SPACING) / 2;
+  const firstOffset =
+    -((PIECES_PER_AXIS - 1) * PIECE_SPACING) / 2;
 
   for (let x = 0; x < PIECES_PER_AXIS; x += 1) {
     for (let y = 0; y < PIECES_PER_AXIS; y += 1) {
@@ -156,12 +138,15 @@ export function createCube() {
         if (nonCenterAxes === 1) {
           geometry = centerGeometry;
           pieceType = "Center";
+        } else if (nonCenterAxes === 2) {
+          geometry = createDiagonalEdgeGeometry(coordinates);
+          pieceType = "Edge";
         } else if (nonCenterAxes === 3) {
           geometry = cornerGeometry;
           pieceType = "Corner";
         } else {
-          geometry = createConcaveEdgeGeometry(coordinates);
-          pieceType = "Edge";
+          geometry = innerCoreGeometry;
+          pieceType = "Core";
         }
 
         const piece = new Mesh(geometry, pieceMaterial);
