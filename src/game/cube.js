@@ -4,9 +4,10 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   RoundedBoxGeometry,
-  Shape
+  Shape,
+  Matrix4,
+  Vector3
 } from "./three.js";
-import { Brush, Evaluator, SUBTRACTION, SphereGeometry } from "./three.js";
 
 const PIECES_PER_AXIS = 3;
 const PIECE_SIZE = 1.05;
@@ -19,8 +20,8 @@ const EDGE_RADIUS = 0.025;
 const CORNER_RADIUS = 0.045;
 const CORE_RADIUS = 0.12;
 const EDGE_CONCAVITY_RADIUS = 0.18;
+const EDGE_CONCAVITY_CHORD = 0.32;
 const EDGE_CONCAVITY_SEGMENTS = 32;
-const EDGE_CONCAVITY_INSET = 0.035;
 
 const PLATFORM_SURFACE_Y = 0;
 const PLATFORM_CLEARANCE = 2;
@@ -75,7 +76,15 @@ function createRoundedPieceGeometry(radius) {
  * El eje central de la posición de rejilla identifica la longitud de la
  * arista. Los otros dos ejes determinan la dirección hacia los centros.
  */
-function createEdgePieceGeometry(gridPosition, material) {
+/**
+ * Construye el perfil físico de una arista con dos concavidades circulares.
+ * Las dos muescas se sitúan en los extremos del eje de la arista y miran
+ * hacia uno de los dos bloques centrales adyacentes.
+ *
+ * El perfil se extruye sobre el tercer eje. La sección permanece alineada
+ * con la rejilla original y no aumenta las dimensiones del cubito.
+ */
+function createEdgePieceGeometry(gridPosition) {
   const axes = ["x", "y", "z"];
   const edgeAxis = axes.find(axis => gridPosition[axis] === 1);
 
@@ -83,61 +92,78 @@ function createEdgePieceGeometry(gridPosition, material) {
     throw new Error("Una arista debe tener exactamente un eje central.");
   }
 
-  const inwardSigns = {
-    x: gridPosition.x === 0 ? 1 : gridPosition.x === 2 ? -1 : 0,
-    y: gridPosition.y === 0 ? 1 : gridPosition.y === 2 ? -1 : 0,
-    z: gridPosition.z === 0 ? 1 : gridPosition.z === 2 ? -1 : 0
-  };
-
   const half = PIECE_SIZE / 2;
-  const baseGeometry = createRoundedPieceGeometry(EDGE_RADIUS);
-  baseGeometry.clearGroups();
+  const radius = EDGE_CONCAVITY_RADIUS;
+  const chord = EDGE_CONCAVITY_CHORD;
 
-  const evaluator = new Evaluator();
-  let currentBrush = new Brush(baseGeometry, material);
-  currentBrush.updateMatrixWorld(true);
-
-  for (const endpointSign of [-1, 1]) {
-    const cutterGeometry = new SphereGeometry(
-      EDGE_CONCAVITY_RADIUS,
-      EDGE_CONCAVITY_SEGMENTS,
-      EDGE_CONCAVITY_SEGMENTS / 2
-    );
-    cutterGeometry.clearGroups();
-
-    const cutter = new Brush(cutterGeometry, material);
-    const inset = EDGE_CONCAVITY_INSET;
-
-    cutter.position.set(
-      edgeAxis === "x"
-        ? endpointSign * (half - inset)
-        : inwardSigns.x * (half - inset),
-      edgeAxis === "y"
-        ? endpointSign * (half - inset)
-        : inwardSigns.y * (half - inset),
-      edgeAxis === "z"
-        ? endpointSign * (half - inset)
-        : inwardSigns.z * (half - inset)
-    );
-
-    cutter.updateMatrixWorld(true);
-
-    const result = evaluator.evaluate(
-      currentBrush,
-      cutter,
-      SUBTRACTION
-    );
-
-    if (currentBrush.geometry !== baseGeometry) {
-      currentBrush.geometry.dispose();
-    }
-    cutter.geometry.dispose();
-
-    currentBrush = result;
-    currentBrush.updateMatrixWorld(true);
+  if (chord >= radius * 2) {
+    throw new Error("La cuerda de la concavidad debe ser menor que el diámetro.");
   }
 
-  const geometry = currentBrush.geometry;
+  const centerOffset = Math.sqrt(radius * radius - (chord / 2) ** 2);
+  const alpha = Math.asin((chord / 2) / radius);
+  const rightAngle = -alpha;
+  const leftAngle = -Math.PI + alpha;
+
+  const profile = new Shape();
+  profile.moveTo(-half, -half);
+  profile.lineTo(half, -half);
+  profile.lineTo(half, half);
+
+  // Primera concavidad circular, junto a un vértice interior.
+  profile.absarc(
+    half - chord / 2,
+    half + centerOffset,
+    radius,
+    rightAngle,
+    leftAngle,
+    true
+  );
+
+  profile.lineTo(-half + chord, half);
+
+  // Segunda concavidad circular, junto al otro vértice interior.
+  profile.absarc(
+    -half + chord / 2,
+    half + centerOffset,
+    radius,
+    rightAngle,
+    leftAngle,
+    true
+  );
+  profile.closePath();
+
+  const geometry = new ExtrudeGeometry(profile, {
+    depth: PIECE_SIZE,
+    steps: 1,
+    bevelEnabled: false,
+    curveSegments: EDGE_CONCAVITY_SEGMENTS
+  });
+
+  geometry.translate(0, 0, -half);
+
+  // Perfil X sigue el eje de la arista; perfil Y mira hacia el centro.
+  // El tercer eje se obtiene por producto vectorial para mantener una
+  // base ortogonal y conservar exactamente el volumen exterior del bloque.
+  const inwardAxis = axes.find(
+    axis => axis !== edgeAxis && gridPosition[axis] !== 1
+  );
+  const inwardSign = gridPosition[inwardAxis] === 0 ? 1 : -1;
+
+  const profileX = new Vector3(
+    edgeAxis === "x" ? 1 : 0,
+    edgeAxis === "y" ? 1 : 0,
+    edgeAxis === "z" ? 1 : 0
+  );
+  const profileY = new Vector3(
+    inwardAxis === "x" ? inwardSign : 0,
+    inwardAxis === "y" ? inwardSign : 0,
+    inwardAxis === "z" ? inwardSign : 0
+  );
+  const depthAxis = new Vector3().crossVectors(profileX, profileY).normalize();
+  const orientation = new Matrix4().makeBasis(profileX, profileY, depthAxis);
+
+  geometry.applyMatrix4(orientation);
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -149,7 +175,8 @@ function createEdgePieceGeometry(gridPosition, material) {
   };
   geometry.userData.hasRealConcavities = true;
   geometry.userData.concavityCount = 2;
-  geometry.userData.concavityRadius = EDGE_CONCAVITY_RADIUS;
+  geometry.userData.concavityRadius = radius;
+  geometry.userData.concavityChord = chord;
 
   return geometry;
 }
@@ -243,7 +270,7 @@ function getPieceGeometry(type, gridPosition, material) {
     case "Center":
       return createRoundedPieceGeometry(CENTER_RADIUS);
     case "Edge":
-      return createEdgePieceGeometry(gridPosition, material);
+      return createEdgePieceGeometry(gridPosition);
     case "Corner":
       return createRoundedPieceGeometry(CORNER_RADIUS);
     default:
