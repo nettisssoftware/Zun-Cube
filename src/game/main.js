@@ -23,3 +23,6 @@ renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
 });
+
+
+window.__DEBUG__ = { scene, cube, camera, renderer, controls };
